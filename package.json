@@ -1,0 +1,20 @@
+{
+  "name": "shuffle-card-deck-prng-benchmark",
+  "version": "1.0.0",
+  "description": "High-Performance PRNG Benchmarking & Evaluation Dashboard for Card Shuffling (Math.random, Xorshift, WELL512a)",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "keywords": [
+    "prng",
+    "benchmark",
+    "fisher-yates",
+    "xorshift",
+    "well512a",
+    "telemetry"
+  ],
+  "license": "MIT"
+}

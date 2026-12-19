@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shuffle Card Deck — PRNG Benchmarking &amp; Telemetry Dashboard</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">♠</div>
+        <div>
+          <h1>Shuffle Card Deck</h1>
+          <p class="subtitle">High-Performance PRNG Benchmarking &amp; Evaluation Dashboard</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="statusPill" class="status-pill status-idle">
+          <span class="status-dot"></span>
+          <span id="statusText">Ready · Uncontaminated</span>
+        </span>
+        <button id="exportCsvBtn" class="btn btn-ghost" type="button" disabled>Export CSV</button>
+        <button id="resetBtn" class="btn btn-ghost" type="button">Reset Grid</button>
+      </div>
+    </header>
+
+    <section class="panel controls-panel" aria-label="Benchmark Configuration">
+      <div class="controls-grid">
+        <div class="field-group">
+          <label for="roundsInput">
+            Benchmark Rounds <span class="range-hint">(1 – 10,000 integers)</span>
+          </label>
+          <div class="input-row">
+            <input
+              id="roundsInput"
+              type="text"
+              inputmode="numeric"
+              value="1000"
+              autocomplete="off"
+              aria-describedby="roundsError"
+            />
+            <div class="preset-group" role="group" aria-label="Round presets">
+              <button class="chip" type="button" data-rounds="100">100</button>
+              <button class="chip" type="button" data-rounds="1000">1,000</button>
+              <button class="chip" type="button" data-rounds="5000">5,000</button>
+              <button class="chip" type="button" data-rounds="10000">10,000</button>
+            </div>
+          </div>
+          <p id="roundsError" class="validation-msg" role="alert" aria-live="polite"></p>
+        </div>
+
+        <div class="field-group">
+          <label for="seedInput">
+            PRNG Seed <span class="range-hint">(Xorshift32 &amp; WELL512a)</span>
+          </label>
+          <div class="input-row">
+            <input
+              id="seedInput"
+              type="text"
+              inputmode="numeric"
+              value="1337"
+              autocomplete="off"
+              aria-describedby="seedError"
+            />
+            <button id="randomSeedBtn" class="btn btn-secondary" type="button">Randomize</button>
+          </div>
+          <p id="seedError" class="validation-msg" role="alert" aria-live="polite"></p>
+        </div>
+
+        <div class="field-group">
+          <label>Target PRNG Engines</label>
+          <div id="algoToggles" class="algo-toggles" role="group" aria-label="Select PRNG algorithms">
+            <label class="toggle-pill">
+              <input type="checkbox" value="native" checked />
+              <span>Math.random</span>
+            </label>
+            <label class="toggle-pill">
+              <input type="checkbox" value="xorshift" checked />
+              <span>Xorshift32</span>
+            </label>
+            <label class="toggle-pill">
+              <input type="checkbox" value="well512a" checked />
+              <span>WELL512a</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="field-group run-group">
+          <button id="runBenchmarkBtn" class="btn btn-primary" type="button">
+            Run Benchmark Suite
+          </button>
+          <div id="progressWrap" class="progress-wrap hidden" aria-live="polite">
+            <div class="progress-track">
+              <div id="progressBar" class="progress-bar"></div>
+            </div>
+            <span id="progressLabel" class="progress-label">Initializing...</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="kpi-grid" aria-label="Telemetry Summary">
+      <article class="kpi-card">
+        <span class="kpi-label">Fastest PRNG Engine</span>
+        <strong id="kpiFastest" class="kpi-value">—</strong>
+        <span id="kpiFastestSub" class="kpi-sub">Awaiting execution</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Peak Throughput</span>
+        <strong id="kpiThroughput" class="kpi-value mono">—</strong>
+        <span class="kpi-sub">Fisher-Yates O(N) · 52 cards</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Suite Total T<sub>delta</sub></span>
+        <strong id="kpiTotalDelta" class="kpi-value mono">—</strong>
+        <span class="kpi-sub">T<sub>end</sub> − T<sub>start</sub></span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Active Test Scope</span>
+        <strong id="kpiScope" class="kpi-value mono">1,000 rounds</strong>
+        <span id="kpiSeedDisplay" class="kpi-sub mono">Seed: 1337</span>
+      </article>
+    </section>
+
+    <main class="dashboard-grid">
+      <section class="panel table-panel" aria-label="Telemetry Results Table">
+        <div class="panel-header">
+          <div>
+            <h2>Microsecond Profiling Telemetry</h2>
+            <p class="panel-sub">Exact initialization timestamp, termination marker, and delta runtime per generator</p>
+          </div>
+          <span class="formula-badge mono">T<sub>delta</sub> = T<sub>end</sub> − T<sub>start</sub></span>
+        </div>
+
+        <div class="table-scroll">
+          <table class="telemetry-table">
+            <thead>
+              <tr>
+                <th>Algorithm</th>
+                <th class="num">T<sub>start</sub> (ms)</th>
+                <th class="num">T<sub>end</sub> (ms)</th>
+                <th class="num">T<sub>delta</sub> (ms / µs)</th>
+                <th class="num">Avg / Round</th>
+                <th class="num">Shuffles / sec</th>
+                <th class="num">vs Baseline</th>
+              </tr>
+            </thead>
+            <tbody id="telemetryBody">
+              <tr class="empty-row">
+                <td colspan="7">No telemetry recorded yet. Configure rounds (1–10,000) and click <strong>Run Benchmark Suite</strong>.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel chart-panel" aria-label="Comparative Runtime Chart">
+        <div class="panel-header">
+          <div>
+            <h2>Relative Execution Delta</h2>
+            <p class="panel-sub">Lower bar indicates faster Fisher-Yates cycle efficiency</p>
+          </div>
+        </div>
+        <div id="chartContainer" class="chart-container"></div>
+      </section>
+    </main>
+
+    <section class="panel deck-panel" aria-label="52-Card Deck State Inspector">
+      <div class="panel-header deck-header">
+        <div>
+          <h2>52-Card Deck State Inspector</h2>
+          <p class="panel-sub">Inspect the final permutation produced by each PRNG after the benchmark loop</p>
+        </div>
+        <div class="deck-controls">
+          <div id="deckTabs" class="deck-tabs" role="tablist" aria-label="Deck source selector">
+            <button class="deck-tab active" type="button" data-deck="ordered">Ordered Baseline</button>
+          </div>
+          <div id="deckMetrics" class="deck-metrics mono">
+            Fixed Points: 52 · Adjacent Pairs: 51
+          </div>
+        </div>
+      </div>
+      <div id="deckGrid" class="deck-grid" aria-live="polite"></div>
+    </section>
+
+    <section class="arch-grid" aria-label="PRNG Architecture Reference">
+      <article class="panel arch-card">
+        <div class="arch-tag mono">V8 Baseline</div>
+        <h3>JavaScript Native (Math.random)</h3>
+        <p>Uses V8's internal <code>xorshift128+</code> implementation. Non-seedable from JS userland, serving as the native engine performance reference.</p>
+      </article>
+      <article class="panel arch-card">
+        <div class="arch-tag mono">Period: 2³² − 1</div>
+        <h3>Xorshift PRNG</h3>
+        <p>Bitwise shift-register generator executing successive XOR and bit-shift operations <code>(13, 17, 5)</code> to minimize arithmetic overhead.</p>
+      </article>
+      <article class="panel arch-card">
+        <div class="arch-tag mono">Period: 2⁵¹² − 1</div>
+        <h3>WELL512a</h3>
+        <p>Linear recurrence over finite field <strong>F₂</strong> with 16-word state, delivering maximal period length and superior equidistribution.</p>
+      </article>
+    </section>
+  </div>
+
+  <!-- Transactional State Integrity Modal -->
+  <div id="txModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="txModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <span class="modal-badge">State Integrity Guard</span>
+        <h2 id="txModalTitle">Confirm Mid-Test Variable Mutation</h2>
+      </div>
+      <p id="txModalBody" class="modal-body">
+        Altering execution parameters while a benchmark is active or against an active comparison grid will invalidate identical testing conditions.
+      </p>
+      <div class="modal-actions">
+        <button id="txCancelBtn" class="btn btn-secondary" type="button">Cancel &amp; Keep Current Test</button>
+        <button id="txConfirmBtn" class="btn btn-danger" type="button">Discard &amp; Apply Change</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
