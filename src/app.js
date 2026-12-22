@@ -11,7 +11,9 @@ const state = {
   abortRequested: false,
   results: [],
   activeDeckKey: 'ordered',
-  pendingMutation: null
+  pendingMutation: null,
+  theme: 'dark',
+  cmdActiveIndex: 0
 };
 
 const els = {
@@ -43,7 +45,16 @@ const els = {
   txModalBackdrop: document.getElementById('txModalBackdrop'),
   txModalBody: document.getElementById('txModalBody'),
   txCancelBtn: document.getElementById('txCancelBtn'),
-  txConfirmBtn: document.getElementById('txConfirmBtn')
+  txConfirmBtn: document.getElementById('txConfirmBtn'),
+  themeToggleBtn: document.getElementById('themeToggleBtn'),
+  themeIcon: document.getElementById('themeIcon'),
+  cmdPaletteBtn: document.getElementById('cmdPaletteBtn'),
+  dockCmdBtn: document.getElementById('dockCmdBtn'),
+  dockThemeBtn: document.getElementById('dockThemeBtn'),
+  dockTopBtn: document.getElementById('dockTopBtn'),
+  cmdModalBackdrop: document.getElementById('cmdModalBackdrop'),
+  cmdInput: document.getElementById('cmdInput'),
+  cmdList: document.getElementById('cmdList')
 };
 
 function setStatus(mode, text) {
@@ -402,6 +413,189 @@ els.txConfirmBtn.addEventListener('click', () => {
   }
 });
 
+// Theme & Command Palette
+function applyTheme(nextTheme) {
+  state.theme = nextTheme === 'light' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', state.theme);
+  els.themeIcon.textContent = state.theme === 'dark' ? '☀' : '☾';
+  try {
+    localStorage.setItem('shuffle_deck_theme', state.theme);
+  } catch {
+    // Ignore storage restriction
+  }
+}
+
+function toggleTheme() {
+  applyTheme(state.theme === 'dark' ? 'light' : 'dark');
+}
+
+const COMMANDS = [
+  {
+    id: 'run',
+    label: 'Run Benchmark Suite',
+    hint: 'Execute selected PRNGs',
+    action: () => handleRunSuite()
+  },
+  {
+    id: 'rounds-10k',
+    label: 'Set Rounds to 10,000 (Max)',
+    hint: 'Strict boundary',
+    action: () => {
+      guardStateMutation('Command: Set rounds to 10,000.', () => {
+        if (state.isRunning) state.abortRequested = true;
+        els.roundsInput.value = '10000';
+        validateForm();
+      });
+    }
+  },
+  {
+    id: 'rounds-1k',
+    label: 'Set Rounds to 1,000',
+    hint: 'Default sample',
+    action: () => {
+      guardStateMutation('Command: Set rounds to 1,000.', () => {
+        if (state.isRunning) state.abortRequested = true;
+        els.roundsInput.value = '1000';
+        validateForm();
+      });
+    }
+  },
+  {
+    id: 'randomize-seed',
+    label: 'Randomize PRNG Seed',
+    hint: 'Xorshift32 & WELL512a',
+    action: () => els.randomSeedBtn.click()
+  },
+  {
+    id: 'theme',
+    label: 'Toggle Day / Dark Mode',
+    hint: 'Alt+N',
+    action: () => toggleTheme()
+  },
+  {
+    id: 'export',
+    label: 'Export Telemetry CSV',
+    hint: 'Download results',
+    action: () => exportCsv()
+  },
+  {
+    id: 'reset',
+    label: 'Reset Telemetry Grid',
+    hint: 'Clear results',
+    action: () => els.resetBtn.click()
+  }
+];
+
+function getFilteredCommands() {
+  const q = els.cmdInput.value.trim().toLowerCase();
+  if (!q) return COMMANDS;
+  return COMMANDS.filter((c) => c.label.toLowerCase().includes(q) || c.hint.toLowerCase().includes(q));
+}
+
+function renderCommandList() {
+  const items = getFilteredCommands();
+  if (state.cmdActiveIndex >= items.length) state.cmdActiveIndex = 0;
+
+  if (items.length === 0) {
+    els.cmdList.innerHTML = `<li class="cmd-item"><span class="cmd-item-hint">No matching commands</span></li>`;
+    return;
+  }
+
+  els.cmdList.innerHTML = items
+    .map(
+      (cmd, idx) => `
+      <li class="cmd-item ${idx === state.cmdActiveIndex ? 'active' : ''}" data-cmd-id="${cmd.id}" role="option">
+        <span>${cmd.label}</span>
+        <span class="cmd-item-hint mono">${cmd.hint}</span>
+      </li>
+    `
+    )
+    .join('');
+}
+
+function openCommandPalette() {
+  els.cmdInput.value = '';
+  state.cmdActiveIndex = 0;
+  renderCommandList();
+  els.cmdModalBackdrop.classList.remove('hidden');
+  els.cmdInput.focus();
+}
+
+function closeCommandPalette() {
+  els.cmdModalBackdrop.classList.add('hidden');
+}
+
+function executeCommandById(id) {
+  const cmd = COMMANDS.find((c) => c.id === id);
+  closeCommandPalette();
+  if (cmd) cmd.action();
+}
+
+els.themeToggleBtn.addEventListener('click', toggleTheme);
+els.dockThemeBtn.addEventListener('click', toggleTheme);
+els.cmdPaletteBtn.addEventListener('click', openCommandPalette);
+els.dockCmdBtn.addEventListener('click', openCommandPalette);
+els.dockTopBtn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+
+els.cmdInput.addEventListener('input', () => {
+  state.cmdActiveIndex = 0;
+  renderCommandList();
+});
+
+els.cmdList.addEventListener('click', (e) => {
+  const item = e.target.closest('.cmd-item[data-cmd-id]');
+  if (!item) return;
+  executeCommandById(item.getAttribute('data-cmd-id'));
+});
+
+els.cmdModalBackdrop.addEventListener('click', (e) => {
+  if (e.target === els.cmdModalBackdrop) closeCommandPalette();
+});
+
+document.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    if (els.cmdModalBackdrop.classList.contains('hidden')) {
+      openCommandPalette();
+    } else {
+      closeCommandPalette();
+    }
+    return;
+  }
+
+  if (e.altKey && e.key.toLowerCase() === 'n') {
+    e.preventDefault();
+    toggleTheme();
+    return;
+  }
+
+  if (!els.cmdModalBackdrop.classList.contains('hidden')) {
+    const items = getFilteredCommands();
+    if (e.key === 'Escape') {
+      closeCommandPalette();
+    } else if (e.key === 'ArrowDown' && items.length > 0) {
+      e.preventDefault();
+      state.cmdActiveIndex = (state.cmdActiveIndex + 1) % items.length;
+      renderCommandList();
+    } else if (e.key === 'ArrowUp' && items.length > 0) {
+      e.preventDefault();
+      state.cmdActiveIndex = (state.cmdActiveIndex - 1 + items.length) % items.length;
+      renderCommandList();
+    } else if (e.key === 'Enter' && items.length > 0) {
+      e.preventDefault();
+      executeCommandById(items[state.cmdActiveIndex].id);
+    }
+  }
+});
+
 // Initial render
+try {
+  const savedTheme = localStorage.getItem('shuffle_deck_theme');
+  if (savedTheme === 'light' || savedTheme === 'dark') {
+    applyTheme(savedTheme);
+  }
+} catch {
+  // Ignore storage restriction
+}
 validateForm();
 refreshAllViews();

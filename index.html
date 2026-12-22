@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,25 +7,55 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <header class="topbar">
+  <!-- 56px Frosted-Glass Sticky Header (FreeFrontend + HorizonX pattern) -->
+  <header class="sticky-nav">
+    <div class="nav-inner">
       <div class="brand">
         <div class="brand-icon" aria-hidden="true">♠</div>
-        <div>
+        <div class="brand-copy">
+          <span class="brand-eyebrow mono">// PRNG TELEMETRY LAB</span>
           <h1>Shuffle Card Deck</h1>
-          <p class="subtitle">High-Performance PRNG Benchmarking &amp; Evaluation Dashboard</p>
         </div>
       </div>
 
-      <div class="topbar-actions">
+      <div class="nav-actions">
         <span id="statusPill" class="status-pill status-idle">
           <span class="status-dot"></span>
           <span id="statusText">Ready · Uncontaminated</span>
         </span>
+
+        <button id="cmdPaletteBtn" class="cmd-trigger" type="button" title="Open Command Palette (Ctrl+K / ⌘K)">
+          <span>Commands</span>
+          <kbd class="kbd mono">⌘K</kbd>
+        </button>
+
+        <button id="themeToggleBtn" class="btn btn-ghost btn-icon" type="button" title="Toggle Day / Dark Mode (Alt+N)" aria-label="Toggle Day / Dark Mode">
+          <span id="themeIcon">☀</span>
+          <kbd class="kbd mono">Alt+N</kbd>
+        </button>
+
         <button id="exportCsvBtn" class="btn btn-ghost" type="button" disabled>Export CSV</button>
-        <button id="resetBtn" class="btn btn-ghost" type="button">Reset Grid</button>
+        <button id="resetBtn" class="btn btn-ghost" type="button">Reset</button>
       </div>
-    </header>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <!-- Hero Telemetry Intro Strip -->
+    <div class="hero-strip">
+      <div>
+        <p class="hero-eyebrow mono">// HIGH-PERFORMANCE PRNG BENCHMARKING &amp; EVALUATION</p>
+        <p class="hero-desc">
+          Profile <strong>Math.random</strong>, <strong>Xorshift32</strong>, and <strong>WELL512a</strong> across 1–10,000 continuous
+          <span class="mono">O(N)</span> Fisher-Yates shuffles with microsecond telemetry and transactional state integrity.
+        </p>
+      </div>
+      <div class="hud-tags mono" aria-hidden="true">
+        <span class="hud-tag">[ Fisher-Yates O(N) ]</span>
+        <span class="hud-tag">[ 52 Cards ]</span>
+        <span class="hud-tag">[ 1 – 10,000 Rounds ]</span>
+      </div>
+    </div>
 
     <section class="panel controls-panel" aria-label="Benchmark Configuration">
       <div class="controls-grid">
@@ -104,22 +134,22 @@
 
     <section class="kpi-grid" aria-label="Telemetry Summary">
       <article class="kpi-card">
-        <span class="kpi-label">Fastest PRNG Engine</span>
+        <span class="kpi-label mono">// FASTEST ENGINE</span>
         <strong id="kpiFastest" class="kpi-value">—</strong>
         <span id="kpiFastestSub" class="kpi-sub">Awaiting execution</span>
       </article>
       <article class="kpi-card">
-        <span class="kpi-label">Peak Throughput</span>
+        <span class="kpi-label mono">// PEAK THROUGHPUT</span>
         <strong id="kpiThroughput" class="kpi-value mono">—</strong>
         <span class="kpi-sub">Fisher-Yates O(N) · 52 cards</span>
       </article>
       <article class="kpi-card">
-        <span class="kpi-label">Suite Total T<sub>delta</sub></span>
+        <span class="kpi-label mono">// SUITE TOTAL T<sub>DELTA</sub></span>
         <strong id="kpiTotalDelta" class="kpi-value mono">—</strong>
         <span class="kpi-sub">T<sub>end</sub> − T<sub>start</sub></span>
       </article>
       <article class="kpi-card">
-        <span class="kpi-label">Active Test Scope</span>
+        <span class="kpi-label mono">// ACTIVE SCOPE</span>
         <strong id="kpiScope" class="kpi-value mono">1,000 rounds</strong>
         <span id="kpiSeedDisplay" class="kpi-sub mono">Seed: 1337</span>
       </article>
@@ -129,6 +159,7 @@
       <section class="panel table-panel" aria-label="Telemetry Results Table">
         <div class="panel-header">
           <div>
+            <span class="section-eyebrow mono">// 01 TELEMETRY MATRIX</span>
             <h2>Microsecond Profiling Telemetry</h2>
             <p class="panel-sub">Exact initialization timestamp, termination marker, and delta runtime per generator</p>
           </div>
@@ -160,6 +191,7 @@
       <section class="panel chart-panel" aria-label="Comparative Runtime Chart">
         <div class="panel-header">
           <div>
+            <span class="section-eyebrow mono">// 02 DELTA COMPARISON</span>
             <h2>Relative Execution Delta</h2>
             <p class="panel-sub">Lower bar indicates faster Fisher-Yates cycle efficiency</p>
           </div>
@@ -171,6 +203,7 @@
     <section class="panel deck-panel" aria-label="52-Card Deck State Inspector">
       <div class="panel-header deck-header">
         <div>
+          <span class="section-eyebrow mono">// 03 PERMUTATION INSPECTOR</span>
           <h2>52-Card Deck State Inspector</h2>
           <p class="panel-sub">Inspect the final permutation produced by each PRNG after the benchmark loop</p>
         </div>
@@ -188,21 +221,53 @@
 
     <section class="arch-grid" aria-label="PRNG Architecture Reference">
       <article class="panel arch-card">
-        <div class="arch-tag mono">V8 Baseline</div>
+        <div class="arch-head">
+          <span class="index-badge mono">• 01</span>
+          <span class="arch-tag mono">V8 Baseline</span>
+        </div>
         <h3>JavaScript Native (Math.random)</h3>
         <p>Uses V8's internal <code>xorshift128+</code> implementation. Non-seedable from JS userland, serving as the native engine performance reference.</p>
       </article>
       <article class="panel arch-card">
-        <div class="arch-tag mono">Period: 2³² − 1</div>
+        <div class="arch-head">
+          <span class="index-badge mono">• 02</span>
+          <span class="arch-tag mono">Period: 2³² − 1</span>
+        </div>
         <h3>Xorshift PRNG</h3>
         <p>Bitwise shift-register generator executing successive XOR and bit-shift operations <code>(13, 17, 5)</code> to minimize arithmetic overhead.</p>
       </article>
       <article class="panel arch-card">
-        <div class="arch-tag mono">Period: 2⁵¹² − 1</div>
+        <div class="arch-head">
+          <span class="index-badge mono">• 03</span>
+          <span class="arch-tag mono">Period: 2⁵¹² − 1</span>
+        </div>
         <h3>WELL512a</h3>
         <p>Linear recurrence over finite field <strong>F₂</strong> with 16-word state, delivering maximal period length and superior equidistribution.</p>
       </article>
     </section>
+  </div>
+
+  <!-- Floating Right-Edge Utility Dock (FreeFrontend pattern) -->
+  <aside class="utility-dock" aria-label="Quick utilities">
+    <button id="dockCmdBtn" class="dock-btn" type="button" title="Command Palette (Ctrl+K)">⌘</button>
+    <button id="dockThemeBtn" class="dock-btn" type="button" title="Toggle Theme (Alt+N)">◐</button>
+    <button id="dockTopBtn" class="dock-btn" type="button" title="Scroll to Top">↑</button>
+  </aside>
+
+  <!-- Command Palette Modal (HorizonX ⌘K pattern) -->
+  <div id="cmdModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cmdInput">
+    <div class="cmd-card">
+      <div class="cmd-search-row">
+        <span class="cmd-icon mono">&gt;_</span>
+        <input id="cmdInput" type="text" placeholder="Type a command or action..." autocomplete="off" />
+        <kbd class="kbd mono">esc</kbd>
+      </div>
+      <ul id="cmdList" class="cmd-list" role="listbox"></ul>
+      <div class="cmd-footer mono">
+        <span><kbd class="kbd">↑</kbd> <kbd class="kbd">↓</kbd> navigate</span>
+        <span><kbd class="kbd">↵</kbd> execute</span>
+      </div>
+    </div>
   </div>
 
   <!-- Transactional State Integrity Modal -->
