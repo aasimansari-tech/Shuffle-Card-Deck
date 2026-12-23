@@ -1,15 +1,20 @@
 import { createOrderedDeck, computeDeckOrderMetrics } from './deck.js';
-import { runBenchmarkSuite } from './benchmark.js';
+import { getPrngDefinition } from './prng.js';
+import { runBenchmarkSuite, runScalingSweep } from './benchmark.js';
 import { validateRounds, validateSeed } from './validation.js';
-import { renderRuntimeChart } from './charts.js';
+import { renderRuntimeChart, renderScalingChart, renderUniformityHeatmap } from './charts.js';
 
 const state = {
   rounds: 1000,
   seed: 1337,
+  warmup: true,
   selectedAlgorithms: ['native', 'xorshift', 'well512a'],
   isRunning: false,
+  isAnimatingDeck: false,
   abortRequested: false,
   results: [],
+  sweepData: [],
+  activeChartTab: 'bars',
   activeDeckKey: 'ordered',
   pendingMutation: null,
   theme: 'dark',
@@ -23,7 +28,9 @@ const els = {
   seedError: document.getElementById('seedError'),
   randomSeedBtn: document.getElementById('randomSeedBtn'),
   algoToggles: document.getElementById('algoToggles'),
+  warmupToggle: document.getElementById('warmupToggle'),
   runBenchmarkBtn: document.getElementById('runBenchmarkBtn'),
+  runSweepBtn: document.getElementById('runSweepBtn'),
   resetBtn: document.getElementById('resetBtn'),
   exportCsvBtn: document.getElementById('exportCsvBtn'),
   statusPill: document.getElementById('statusPill'),
@@ -38,8 +45,10 @@ const els = {
   kpiScope: document.getElementById('kpiScope'),
   kpiSeedDisplay: document.getElementById('kpiSeedDisplay'),
   telemetryBody: document.getElementById('telemetryBody'),
+  chartTabs: document.getElementById('chartTabs'),
   chartContainer: document.getElementById('chartContainer'),
   deckTabs: document.getElementById('deckTabs'),
+  animateShuffleBtn: document.getElementById('animateShuffleBtn'),
   deckMetrics: document.getElementById('deckMetrics'),
   deckGrid: document.getElementById('deckGrid'),
   txModalBackdrop: document.getElementById('txModalBackdrop'),
@@ -76,6 +85,7 @@ function validateForm() {
   const allValid = roundsCheck.valid && seedCheck.valid && hasAlgo;
 
   els.runBenchmarkBtn.disabled = !allValid || state.isRunning;
+  els.runSweepBtn.disabled = !hasAlgo || !seedCheck.valid || state.isRunning;
 
   if (!roundsCheck.valid || !seedCheck.valid) {
     setStatus('error', 'Validation Barrier Active');
@@ -89,7 +99,7 @@ function validateForm() {
   }
   if (seedCheck.valid) {
     state.seed = seedCheck.value;
-    els.kpiSeedDisplay.textContent = `Seed: ${state.seed}`;
+    els.kpiSeedDisplay.textContent = `Seed: ${state.seed} · JIT Warmup ${state.warmup ? 'On' : 'Off'}`;
   }
 
   return allValid;
@@ -106,7 +116,7 @@ function renderTelemetryTable() {
   if (state.results.length === 0) {
     els.telemetryBody.innerHTML = `
       <tr class="empty-row">
-        <td colspan="7">No telemetry recorded yet. Configure rounds (1–10,000) and click <strong>Run Benchmark Suite</strong>.</td>
+        <td colspan="8">No telemetry recorded yet. Configure rounds (1–10,000) and click <strong>Run Benchmark Suite</strong>.</td>
       </tr>
     `;
     return;
@@ -128,6 +138,10 @@ function renderTelemetryTable() {
         ? `${Math.round(r.shufflesPerSecond).toLocaleString()} /s`
         : '—';
 
+      const chiText = r.uniformity
+        ? `χ² ${r.uniformity.chiSquare.toFixed(1)}`
+        : '—';
+
       return `
         <tr>
           <td>
@@ -141,6 +155,7 @@ function renderTelemetryTable() {
           <td class="num mono ${isFastest ? 'delta-highlight' : ''}">${formatDelta(r.tDeltaMs, r.tDeltaUs)}</td>
           <td class="num mono">${r.avgUsPerRound.toFixed(3)} µs</td>
           <td class="num mono">${throughputText}</td>
+          <td class="num mono" title="${r.uniformity?.status || ''}">${chiText}</td>
           <td class="num mono">${vsBaseline}</td>
         </tr>
       `;
@@ -188,7 +203,7 @@ function renderDeckTabs() {
     .join('');
 }
 
-function renderDeck() {
+function renderDeck(swapIndices = null) {
   let deck = createOrderedDeck();
   if (state.activeDeckKey !== 'ordered') {
     const match = state.results.find((r) => r.algorithmId === state.activeDeckKey);
@@ -200,23 +215,44 @@ function renderDeck() {
   }
 
   const metrics = computeDeckOrderMetrics(deck);
-  els.deckMetrics.textContent = `Fixed Points: ${metrics.fixedPoints} · Adjacent Pairs: ${metrics.adjacentPairs}`;
+  if (!state.isAnimatingDeck) {
+    els.deckMetrics.textContent = `Fixed Points: ${metrics.fixedPoints} · Adjacent Pairs: ${metrics.adjacentPairs}`;
+  }
 
   els.deckGrid.innerHTML = deck
     .map(
-      (card) => `
-      <div class="card-tile ${card.color === 'red' ? 'red' : ''}" title="Card #${card.id + 1}">
+      (card, idx) => {
+        let swapClass = '';
+        if (swapIndices && idx === swapIndices[0]) swapClass = 'card-swap-a';
+        else if (swapIndices && idx === swapIndices[1]) swapClass = 'card-swap-b';
+        return `
+      <div class="card-tile ${card.color === 'red' ? 'red' : ''} ${swapClass}" title="Card #${card.id + 1}">
         ${card.code}
       </div>
-    `
+    `;
+      }
     )
     .join('');
+}
+
+function renderActiveChart() {
+  els.chartTabs.querySelectorAll('.deck-tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.getAttribute('data-chart') === state.activeChartTab);
+  });
+
+  if (state.activeChartTab === 'scaling') {
+    renderScalingChart(els.chartContainer, state.sweepData);
+  } else if (state.activeChartTab === 'heatmap') {
+    renderUniformityHeatmap(els.chartContainer, state.results);
+  } else {
+    renderRuntimeChart(els.chartContainer, state.results);
+  }
 }
 
 function refreshAllViews() {
   renderTelemetryTable();
   renderKpis();
-  renderRuntimeChart(els.chartContainer, state.results);
+  renderActiveChart();
   renderDeckTabs();
   renderDeck();
   els.exportCsvBtn.disabled = state.results.length === 0;
@@ -247,6 +283,7 @@ async function handleRunSuite() {
   refreshAllViews();
 
   els.runBenchmarkBtn.disabled = true;
+  els.runSweepBtn.disabled = true;
   els.progressWrap.classList.remove('hidden');
   els.progressBar.style.width = '0%';
   els.progressLabel.textContent = 'Running Fisher-Yates telemetry...';
@@ -256,6 +293,7 @@ async function handleRunSuite() {
     algorithmIds: [...state.selectedAlgorithms],
     rounds: state.rounds,
     seed: state.seed,
+    warmup: state.warmup,
     shouldAbort: () => state.abortRequested,
     onAlgorithmComplete: (result, index, total) => {
       state.results.push(result);
@@ -280,6 +318,81 @@ async function handleRunSuite() {
   } else {
     setStatus('idle', 'Benchmark Complete · Verified');
   }
+}
+
+async function handleRunSweep() {
+  if (state.selectedAlgorithms.length === 0 || state.isRunning) return;
+
+  state.isRunning = true;
+  state.abortRequested = false;
+  state.activeChartTab = 'scaling';
+  els.runBenchmarkBtn.disabled = true;
+  els.runSweepBtn.disabled = true;
+  els.progressWrap.classList.remove('hidden');
+  els.progressBar.style.width = '0%';
+  els.progressLabel.textContent = 'Running O(N) scaling sweep (100 → 10,000)...';
+  setStatus('running', 'Running O(N) Scaling Sweep...');
+
+  const { aborted, sweepData } = await runScalingSweep({
+    algorithmIds: [...state.selectedAlgorithms],
+    seed: state.seed,
+    warmup: state.warmup,
+    shouldAbort: () => state.abortRequested,
+    onStepComplete: (done, total, res) => {
+      const pct = Math.round((done / total) * 100);
+      els.progressBar.style.width = `${pct}%`;
+      els.progressLabel.textContent = `Sweep: ${res.shortName} @ ${res.rounds.toLocaleString()} rounds (${done}/${total})`;
+    }
+  });
+
+  state.isRunning = false;
+  els.progressWrap.classList.add('hidden');
+  validateForm();
+
+  if (!aborted) {
+    state.sweepData = sweepData;
+    renderActiveChart();
+    setStatus('idle', 'Scaling Sweep Complete');
+  } else {
+    setStatus('idle', 'Sweep Aborted');
+  }
+}
+
+async function animateOneFisherYatesRound() {
+  if (state.isAnimatingDeck || state.isRunning) return;
+  state.isAnimatingDeck = true;
+  els.animateShuffleBtn.disabled = true;
+
+  const algoId = state.activeDeckKey !== 'ordered' ? state.activeDeckKey : (state.selectedAlgorithms[0] || 'well512a');
+  const def = getPrngDefinition(algoId);
+  const rng = def.factory(state.seed);
+  const deck = createOrderedDeck();
+
+  const renderAnimatedDeck = (i, j) => {
+    els.deckMetrics.textContent = `Fisher-Yates (${def.shortName}): swapping index ${i} ↔ ${j}`;
+    els.deckGrid.innerHTML = deck
+      .map((card, idx) => {
+        let cls = '';
+        if (idx === i) cls = 'card-swap-a';
+        else if (idx === j) cls = 'card-swap-b';
+        return `<div class="card-tile ${card.color === 'red' ? 'red' : ''} ${cls}">${card.code}</div>`;
+      })
+      .join('');
+  };
+
+  for (let i = deck.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = deck[i];
+    deck[i] = deck[j];
+    deck[j] = tmp;
+    renderAnimatedDeck(i, j);
+    await new Promise((resolve) => setTimeout(resolve, 45));
+  }
+
+  state.isAnimatingDeck = false;
+  els.animateShuffleBtn.disabled = false;
+  const metrics = computeDeckOrderMetrics(deck);
+  els.deckMetrics.textContent = `Animated 1 Round (${def.shortName}) · Fixed Points: ${metrics.fixedPoints} · Adjacent Pairs: ${metrics.adjacentPairs}`;
 }
 
 function exportCsv() {
@@ -359,8 +472,24 @@ els.algoToggles.addEventListener('change', (e) => {
   const checkbox = e.target;
   if (!(checkbox instanceof HTMLInputElement)) return;
 
+  if (checkbox.id === 'warmupToggle') {
+    if (state.isRunning) {
+      checkbox.checked = !checkbox.checked;
+      guardStateMutation('You attempted to toggle JIT Warmup mid-test.', () => {
+        state.abortRequested = true;
+        checkbox.checked = !checkbox.checked;
+        state.warmup = checkbox.checked;
+        validateForm();
+      });
+      return;
+    }
+    state.warmup = checkbox.checked;
+    validateForm();
+    return;
+  }
+
   const updateSelection = () => {
-    const checked = Array.from(els.algoToggles.querySelectorAll('input:checked')).map((el) => el.value);
+    const checked = Array.from(els.algoToggles.querySelectorAll('input[type="checkbox"]:not(#warmupToggle):checked')).map((el) => el.value);
     state.selectedAlgorithms = checked;
     validateForm();
   };
@@ -379,11 +508,21 @@ els.algoToggles.addEventListener('change', (e) => {
 });
 
 els.runBenchmarkBtn.addEventListener('click', handleRunSuite);
+els.runSweepBtn.addEventListener('click', handleRunSweep);
+els.animateShuffleBtn.addEventListener('click', animateOneFisherYatesRound);
+
+els.chartTabs.addEventListener('click', (e) => {
+  const btn = e.target.closest('.deck-tab[data-chart]');
+  if (!btn) return;
+  state.activeChartTab = btn.getAttribute('data-chart') || 'bars';
+  renderActiveChart();
+});
 
 els.resetBtn.addEventListener('click', () => {
   guardStateMutation('You requested to reset the telemetry grid.', () => {
     if (state.isRunning) state.abortRequested = true;
     state.results = [];
+    state.sweepData = [];
     state.activeDeckKey = 'ordered';
     refreshAllViews();
   });
@@ -435,6 +574,12 @@ const COMMANDS = [
     label: 'Run Benchmark Suite',
     hint: 'Execute selected PRNGs',
     action: () => handleRunSuite()
+  },
+  {
+    id: 'sweep',
+    label: 'Run O(N) Scaling Sweep',
+    hint: '100 → 10,000 rounds curve',
+    action: () => handleRunSweep()
   },
   {
     id: 'rounds-10k',

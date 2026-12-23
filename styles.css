@@ -447,6 +447,109 @@ input[type="text"].input-invalid {
   padding-top: 22px;
 }
 
+.run-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chart-header {
+  flex-wrap: wrap;
+}
+
+.scaling-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.scaling-legend {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.scaling-svg {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.svg-grid {
+  stroke: var(--border);
+  stroke-dasharray: 3 3;
+}
+
+.svg-axis {
+  stroke: var(--border-strong);
+  stroke-width: 1.2;
+}
+
+.svg-axis-text {
+  fill: var(--text-muted);
+  font-size: 10px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+
+.heat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.heat-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.heat-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+
+.heat-meta {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.heat-grid {
+  display: grid;
+  grid-template-columns: repeat(26, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.heat-cell {
+  height: 12px;
+  border-radius: 3px;
+  transition: transform 0.12s var(--ease);
+}
+
+.heat-cell:hover {
+  transform: scale(1.25);
+}
+
+.card-tile.card-swap-a {
+  outline: 2px solid var(--accent);
+  transform: translateY(-4px) scale(1.04);
+}
+
+.card-tile.card-swap-b {
+  outline: 2px solid var(--emerald);
+  transform: translateY(-4px) scale(1.04);
+}
+
 .progress-wrap {
   display: flex;
   flex-direction: column;

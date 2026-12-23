@@ -1,5 +1,5 @@
 /**
- * Standard 52-card deck model and O(N) Fisher-Yates shuffle implementation.
+ * Standard 52-card deck model, O(N) Fisher-Yates shuffle, and uniformity metrics.
  */
 
 export const SUITS = [
@@ -72,4 +72,55 @@ export function computeDeckOrderMetrics(deck) {
     }
   }
   return { fixedPoints, adjacentPairs };
+}
+
+/**
+ * Evaluates positional uniformity of the top-card slot (index 0) across `rounds`
+ * shuffles using Pearson's Chi-Square statistic (df = 51).
+ * Run separately from the timing loop so T_delta remains uncontaminated.
+ *
+ * @param {() => number} nextRandom
+ * @param {number} rounds
+ * @returns {{ chiSquare: number, expected: number, slotCounts: number[], minCount: number, maxCount: number, status: string }}
+ */
+export function measureTopSlotUniformity(nextRandom, rounds) {
+  const slotCounts = new Array(52).fill(0);
+  const deck = createOrderedDeck();
+
+  for (let r = 0; r < rounds; r += 1) {
+    fisherYatesShuffle(deck, nextRandom);
+    slotCounts[deck[0].id] += 1;
+  }
+
+  const expected = rounds / 52;
+  let chiSquare = 0;
+  let minCount = Infinity;
+  let maxCount = -Infinity;
+
+  for (let i = 0; i < 52; i += 1) {
+    const obs = slotCounts[i];
+    if (obs < minCount) minCount = obs;
+    if (obs > maxCount) maxCount = obs;
+    if (expected > 0) {
+      const diff = obs - expected;
+      chiSquare += (diff * diff) / expected;
+    }
+  }
+
+  // With df = 51, critical chi-square at alpha = 0.05 is ~68.67, alpha = 0.01 is ~77.39
+  let status = 'Sample Too Small';
+  if (rounds >= 260) {
+    if (chiSquare <= 68.67) status = 'Uniform (p > 0.05)';
+    else if (chiSquare <= 77.39) status = 'Marginal (p > 0.01)';
+    else status = 'Skewed (p ≤ 0.01)';
+  }
+
+  return {
+    chiSquare,
+    expected,
+    slotCounts,
+    minCount,
+    maxCount,
+    status
+  };
 }

@@ -7,13 +7,13 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <!-- 56px Frosted-Glass Sticky Header (FreeFrontend + HorizonX pattern) -->
+  <!-- 56px Frosted-Glass Sticky Header -->
   <header class="sticky-nav">
     <div class="nav-inner">
       <div class="brand">
         <div class="brand-icon" aria-hidden="true">♠</div>
         <div class="brand-copy">
-          <span class="brand-eyebrow mono">// PRNG TELEMETRY LAB</span>
+          <span class="brand-eyebrow mono">PRNG TELEMETRY LAB</span>
           <h1>Shuffle Card Deck</h1>
         </div>
       </div>
@@ -44,10 +44,10 @@
     <!-- Hero Telemetry Intro Strip -->
     <div class="hero-strip">
       <div>
-        <p class="hero-eyebrow mono">// HIGH-PERFORMANCE PRNG BENCHMARKING &amp; EVALUATION</p>
+        <p class="hero-eyebrow mono">HIGH-PERFORMANCE PRNG BENCHMARKING &amp; EVALUATION</p>
         <p class="hero-desc">
           Profile <strong>Math.random</strong>, <strong>Xorshift32</strong>, and <strong>WELL512a</strong> across 1–10,000 continuous
-          <span class="mono">O(N)</span> Fisher-Yates shuffles with microsecond telemetry and transactional state integrity.
+          <span class="mono">O(N)</span> Fisher-Yates shuffles with microsecond telemetry, χ² uniformity analysis, and transactional state integrity.
         </p>
       </div>
       <div class="hud-tags mono" aria-hidden="true">
@@ -101,7 +101,7 @@
         </div>
 
         <div class="field-group">
-          <label>Target PRNG Engines</label>
+          <label>Target PRNG Engines &amp; JIT Warmup</label>
           <div id="algoToggles" class="algo-toggles" role="group" aria-label="Select PRNG algorithms">
             <label class="toggle-pill">
               <input type="checkbox" value="native" checked />
@@ -115,13 +115,22 @@
               <input type="checkbox" value="well512a" checked />
               <span>WELL512a</span>
             </label>
+            <label class="toggle-pill" title="Run 200 unmeasured warmup rounds before timing">
+              <input id="warmupToggle" type="checkbox" checked />
+              <span>JIT Warmup</span>
+            </label>
           </div>
         </div>
 
         <div class="field-group run-group">
-          <button id="runBenchmarkBtn" class="btn btn-primary" type="button">
-            Run Benchmark Suite
-          </button>
+          <div class="run-actions">
+            <button id="runBenchmarkBtn" class="btn btn-primary" type="button">
+              Run Benchmark Suite
+            </button>
+            <button id="runSweepBtn" class="btn btn-secondary" type="button" title="Plot O(N) scaling curve across 100 to 10,000 rounds">
+              Run Scaling Sweep
+            </button>
+          </div>
           <div id="progressWrap" class="progress-wrap hidden" aria-live="polite">
             <div class="progress-track">
               <div id="progressBar" class="progress-bar"></div>
@@ -134,24 +143,24 @@
 
     <section class="kpi-grid" aria-label="Telemetry Summary">
       <article class="kpi-card">
-        <span class="kpi-label mono">// FASTEST ENGINE</span>
+        <span class="kpi-label mono">FASTEST ENGINE</span>
         <strong id="kpiFastest" class="kpi-value">—</strong>
         <span id="kpiFastestSub" class="kpi-sub">Awaiting execution</span>
       </article>
       <article class="kpi-card">
-        <span class="kpi-label mono">// PEAK THROUGHPUT</span>
+        <span class="kpi-label mono">PEAK THROUGHPUT</span>
         <strong id="kpiThroughput" class="kpi-value mono">—</strong>
         <span class="kpi-sub">Fisher-Yates O(N) · 52 cards</span>
       </article>
       <article class="kpi-card">
-        <span class="kpi-label mono">// SUITE TOTAL T<sub>DELTA</sub></span>
+        <span class="kpi-label mono">SUITE TOTAL T<sub>DELTA</sub></span>
         <strong id="kpiTotalDelta" class="kpi-value mono">—</strong>
         <span class="kpi-sub">T<sub>end</sub> − T<sub>start</sub></span>
       </article>
       <article class="kpi-card">
-        <span class="kpi-label mono">// ACTIVE SCOPE</span>
+        <span class="kpi-label mono">ACTIVE SCOPE</span>
         <strong id="kpiScope" class="kpi-value mono">1,000 rounds</strong>
-        <span id="kpiSeedDisplay" class="kpi-sub mono">Seed: 1337</span>
+        <span id="kpiSeedDisplay" class="kpi-sub mono">Seed: 1337 · JIT Warmup On</span>
       </article>
     </section>
 
@@ -159,9 +168,9 @@
       <section class="panel table-panel" aria-label="Telemetry Results Table">
         <div class="panel-header">
           <div>
-            <span class="section-eyebrow mono">// 01 TELEMETRY MATRIX</span>
+            <span class="section-eyebrow mono">01 TELEMETRY MATRIX</span>
             <h2>Microsecond Profiling Telemetry</h2>
-            <p class="panel-sub">Exact initialization timestamp, termination marker, and delta runtime per generator</p>
+            <p class="panel-sub">Exact initialization timestamp, termination marker, delta runtime, and χ² uniformity per generator</p>
           </div>
           <span class="formula-badge mono">T<sub>delta</sub> = T<sub>end</sub> − T<sub>start</sub></span>
         </div>
@@ -176,24 +185,29 @@
                 <th class="num">T<sub>delta</sub> (ms / µs)</th>
                 <th class="num">Avg / Round</th>
                 <th class="num">Shuffles / sec</th>
+                <th class="num">χ² Uniformity</th>
                 <th class="num">vs Baseline</th>
               </tr>
             </thead>
             <tbody id="telemetryBody">
               <tr class="empty-row">
-                <td colspan="7">No telemetry recorded yet. Configure rounds (1–10,000) and click <strong>Run Benchmark Suite</strong>.</td>
+                <td colspan="8">No telemetry recorded yet. Configure rounds (1–10,000) and click <strong>Run Benchmark Suite</strong>.</td>
               </tr>
             </tbody>
           </table>
         </div>
       </section>
 
-      <section class="panel chart-panel" aria-label="Comparative Runtime Chart">
-        <div class="panel-header">
+      <section class="panel chart-panel" aria-label="Comparative Runtime & Statistical Charts">
+        <div class="panel-header chart-header">
           <div>
-            <span class="section-eyebrow mono">// 02 DELTA COMPARISON</span>
-            <h2>Relative Execution Delta</h2>
-            <p class="panel-sub">Lower bar indicates faster Fisher-Yates cycle efficiency</p>
+            <span class="section-eyebrow mono">02 VISUAL ANALYTICS</span>
+            <h2>Performance &amp; Distribution</h2>
+          </div>
+          <div id="chartTabs" class="deck-tabs" role="tablist" aria-label="Chart view selector">
+            <button class="deck-tab active" type="button" data-chart="bars">Delta Bars</button>
+            <button class="deck-tab" type="button" data-chart="scaling">O(N) Scaling</button>
+            <button class="deck-tab" type="button" data-chart="heatmap">χ² Heatmap</button>
           </div>
         </div>
         <div id="chartContainer" class="chart-container"></div>
@@ -203,14 +217,15 @@
     <section class="panel deck-panel" aria-label="52-Card Deck State Inspector">
       <div class="panel-header deck-header">
         <div>
-          <span class="section-eyebrow mono">// 03 PERMUTATION INSPECTOR</span>
+          <span class="section-eyebrow mono">03 PERMUTATION INSPECTOR</span>
           <h2>52-Card Deck State Inspector</h2>
-          <p class="panel-sub">Inspect the final permutation produced by each PRNG after the benchmark loop</p>
+          <p class="panel-sub">Inspect the final permutation or animate a live Fisher-Yates pass step-by-step</p>
         </div>
         <div class="deck-controls">
           <div id="deckTabs" class="deck-tabs" role="tablist" aria-label="Deck source selector">
             <button class="deck-tab active" type="button" data-deck="ordered">Ordered Baseline</button>
           </div>
+          <button id="animateShuffleBtn" class="btn btn-secondary" type="button">Animate 1 Round</button>
           <div id="deckMetrics" class="deck-metrics mono">
             Fixed Points: 52 · Adjacent Pairs: 51
           </div>
@@ -247,14 +262,14 @@
     </section>
   </div>
 
-  <!-- Floating Right-Edge Utility Dock (FreeFrontend pattern) -->
+  <!-- Floating Right-Edge Utility Dock -->
   <aside class="utility-dock" aria-label="Quick utilities">
     <button id="dockCmdBtn" class="dock-btn" type="button" title="Command Palette (Ctrl+K)">⌘</button>
     <button id="dockThemeBtn" class="dock-btn" type="button" title="Toggle Theme (Alt+N)">◐</button>
     <button id="dockTopBtn" class="dock-btn" type="button" title="Scroll to Top">↑</button>
   </aside>
 
-  <!-- Command Palette Modal (HorizonX ⌘K pattern) -->
+  <!-- Command Palette Modal -->
   <div id="cmdModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cmdInput">
     <div class="cmd-card">
       <div class="cmd-search-row">
